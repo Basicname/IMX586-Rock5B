@@ -1,0 +1,170 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+    metadata {
+        title = "Enable Custom IMX586 Camera with 24M Crystal (0x10)";
+        compatible = "radxa,rock-5b";
+        category = "camera";
+        exclusive = "csi2_dphy0";
+    };
+};
+
+&{/} {
+    clk_cam_24m: external-camera-clock-24m {
+        compatible = "fixed-clock";
+        clock-frequency = <24000000>;
+        clock-output-names = "clk_cam_24m";
+        #clock-cells = <0>;
+    };
+
+    vcc_mipidphy0: vcc-mipidcphy0-regulator {
+        compatible = "regulator-fixed";
+        regulator-name = "vcc_mipidphy0";
+        gpio = <&gpio1 10 0>; /* GPIO1_B2 */
+        enable-active-high;
+        regulator-always-on;
+        regulator-boot-on;
+    };
+
+};
+
+&i2c3 {
+    status = "okay";
+    #address-cells = <1>;
+    #size-cells = <0>;
+
+    imx586: imx586@10 {
+        compatible = "sony,imx586";
+        reg = <0x10>; /* 严格锁定 0x10 */
+
+        clocks = <&clk_cam_24m>;
+        clock-names = "xvclk";
+
+        avdd-supply = <&vcc_mipidphy0>;
+        dovdd-supply = <&vcc_mipidphy0>;
+        dvdd-supply = <&vcc_mipidphy0>;
+        
+        reset-gpios = <&gpio4 0 0>;
+
+        rockchip,camera-module-index = <0>;
+        rockchip,camera-module-facing = "back";
+        rockchip,camera-module-name = "CMK-OT2022-whz";
+        rockchip,camera-module-lens-name = "IR0147-50IRC-8M-whz";
+
+        port {
+            imx586_out0: endpoint {
+                remote-endpoint = <&mipidphy0_in_ucam0>;
+                data-lanes = <1 2 3 4>;
+                link-frequencies = /bits/ 64 <400000000 625000000 1250000000>;
+            };
+        };
+    };
+};
+
+/* --- 链路配置：强制走 ISP 虚拟路径 --- */
+
+&csi2_dphy0_hw {
+    status = "okay";
+};
+
+&csi2_dphy0 {
+    status = "okay";
+    ports {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        port@0 {
+            reg = <0>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            mipidphy0_in_ucam0: endpoint@1 {
+                reg = <1>;
+                remote-endpoint = <&imx586_out0>;
+                data-lanes = <1 2 3 4>;
+            };
+        };
+        port@1 {
+            reg = <1>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            csidphy0_out: endpoint@0 {
+                reg = <0>;
+                remote-endpoint = <&mipi2_csi2_input>;
+            };
+        };
+    };
+};
+
+&mipi2_csi2 {
+    status = "okay";
+    ports {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        port@0 {
+            reg = <0>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            mipi2_csi2_input: endpoint@1 {
+                reg = <1>;
+                remote-endpoint = <&csidphy0_out>;
+            };
+        };
+        port@1 {
+            reg = <1>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+            mipi2_csi2_output: endpoint@0 {
+                reg = <0>;
+                remote-endpoint = <&cif_mipi2_in0>;
+            };
+        };
+    };
+};
+
+&rkcif {
+    status = "okay";
+};
+
+/* CIF 接收端配置 */
+&rkcif_mipi_lvds2 {
+    status = "okay";
+    port {
+        cif_mipi2_in0: endpoint {
+            remote-endpoint = <&mipi2_csi2_output>;
+        };
+    };
+};
+
+/* 关键：将 CIF 的流映射到 ISP 虚拟接口 */
+&rkcif_mipi_lvds2_sditf {
+    status = "okay";
+    port {
+        mipi_lvds2_sditf: endpoint {
+            remote-endpoint = <&isp0_vir0>;
+        };
+    };
+};
+
+&rkcif_mmu {
+    status = "okay";
+};
+
+&isp0_mmu {
+    status = "okay";
+};
+
+&rkisp0 {
+    status = "okay";
+};
+
+&rkisp0_vir0 {
+    status = "okay";
+    port {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        isp0_vir0: endpoint@0 {
+            reg = <0>;
+            remote-endpoint = <&mipi_lvds2_sditf>;
+        };
+    };
+};
